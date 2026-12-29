@@ -4,7 +4,7 @@ import type { Database } from '../db/database.js'
 import { airlines, bookings, flights, flightStatus, routes } from '../db/schema.js'
 import { methodNotAllowed, notFound } from '../http/errors.js'
 import { paginate } from '../http/list.js'
-import { airlineCode, airportCode, dateTime, id, listQuery, oneOf, parseId, parseQuery, wholeNumber } from '../http/validation.js'
+import { airlineCode, airportCode, dateTime, id, inOrder, listQuery, oneOf, parseId, parseQuery, wholeNumber } from '../http/validation.js'
 import { destination, destinationSummary, origin, originSummary } from './airport-joins.js'
 import { listBookings } from './bookings.js'
 
@@ -18,9 +18,9 @@ const query = listQuery(['departureAt', 'arrivalAt', 'priceCents', 'createdAt'],
   status: oneOf(flightStatus.enumValues).optional(),
   minPriceCents: wholeNumber().optional(),
   maxPriceCents: wholeNumber().optional(),
-  departureFrom: dateTime.optional(),
-  departureTo: dateTime.optional(),
-})
+  departureFrom: dateTime('from').optional(),
+  departureTo: dateTime('to').optional(),
+}).refine(...inOrder('minPriceCents', 'maxPriceCents')).refine(...inOrder('departureFrom', 'departureTo'))
 
 const seatsAvailable = sql<number>`(${flights.seatsTotal} - (
   SELECT count(*) FROM ${bookings} WHERE ${bookings.flightId} = ${flights.id} AND ${bookings.status} = 'confirmed'

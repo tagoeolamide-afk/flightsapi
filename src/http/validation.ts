@@ -26,11 +26,22 @@ export const airlineCode = code(/^[A-Z0-9]{2}$/, 'must be a 2-character airline 
 export const airportCode = code(/^[A-Z]{3}$/, 'must be a 3-letter airport code')
 
 export const oneOf = <const T extends readonly [string, ...string[]]>(values: T) =>
-  z.enum(values, `must be one of: ${values.join(', ')}`)
+  z.enum(values, values.length > 1 ? `must be one of: ${values.join(', ')}` : `must be ${values[0]}`)
 
 const dateMessage = 'must be a date like 2027-03-14 or a time like 2027-03-14T09:30:00Z'
-export const dateTime = z.union([z.iso.date(), z.iso.datetime({ offset: true })], dateMessage)
-  .transform((value) => new Date(value))
+const DAY_MS = 86_400_000
+
+/** A date or time. A date on its own means the start of that day, or the end of it for an upper limit. */
+export const dateTime = (bound: 'from' | 'to') =>
+  z.union([z.iso.date(), z.iso.datetime({ offset: true })], dateMessage)
+    .transform((value) => new Date(Date.parse(value) + (bound === 'to' && value.length === 10 ? DAY_MS - 1 : 0)))
+    // Postgres cannot read some extreme years, so refuse them here.
+    .refine((date) => date.getUTCFullYear() >= 1900 && date.getUTCFullYear() <= 2100, 'must be between the years 1900 and 2100')
+
+/** Refuses a range that could never match anything, such as a minimum above the maximum. */
+export const inOrder = <T extends Record<string, unknown>>(low: keyof T & string, high: keyof T & string) =>
+  [(query: T) => query[low] === undefined || query[high] === undefined || (query[low] as number) <= (query[high] as number),
+    { path: [low] as PropertyKey[], message: `must not be greater than ${high}` }] as const
 
 /** Query parameters for a list: paging and sorting, plus the filters given. */
 export function listQuery<const S extends readonly [string, ...string[]], F extends z.ZodRawShape>(sortFields: S, filters: F) {
@@ -46,12 +57,14 @@ export function listQuery<const S extends readonly [string, ...string[]], F exte
 }
 
 /** Every problem in one sentence, each starting with the field's name. */
-function describe(error: z.ZodError) {
+function describe(error: z.ZodError, source: 'query' | 'body') {
   return error.issues.map((issue) => {
     if (issue.code === 'unrecognized_keys') return `${issue.keys.join(', ')}: not recognised`
     const field = issue.path.join('.') || 'body'
     if (issue.code === 'invalid_type') {
-      return issue.message.endsWith('received undefined') ? `${field} is required` : `${field} must be a single ${issue.expected}`
+      if (issue.message.endsWith('received undefined')) return `${field} is required`
+      if (source === 'query') return `${field} must be given only once`
+      return `${field} must be ${issue.expected === 'object' ? 'an object' : `a ${issue.expected}`}`
     }
     return issue.path.length ? `${field} ${issue.message}` : issue.message
   }).join('; ')
@@ -59,7 +72,7 @@ function describe(error: z.ZodError) {
 
 export function parseQuery<T extends z.ZodType>(schema: T, req: Request): z.output<T> {
   const result = schema.safeParse(req.query)
-  if (!result.success) throw new ApiError(400, 'INVALID_QUERY', describe(result.error))
+  if (!result.success) throw new ApiError(400, 'INVALID_QUERY', describe(result.error, 'query'))
   return result.data
 }
 
@@ -70,10 +83,12 @@ export function parseId(type: IdType, req: Request): string {
 }
 
 export function parseBody<T extends z.ZodType>(schema: T, req: Request): z.output<T> {
-  if (req.body === undefined && Number(req.get('content-length') ?? 0) > 0) {
+  // A streamed body has no content-length, only a transfer-encoding.
+  const hasBody = Number(req.get('content-length') ?? 0) > 0 || req.get('transfer-encoding') !== undefined
+  if (req.body === undefined && hasBody) {
     throw new ApiError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Send the body as JSON with Content-Type: application/json')
   }
   const result = schema.safeParse(req.body ?? {})
-  if (!result.success) throw new ApiError(422, 'VALIDATION_ERROR', describe(result.error))
+  if (!result.success) throw new ApiError(422, 'VALIDATION_ERROR', describe(result.error, 'body'))
   return result.data
 }

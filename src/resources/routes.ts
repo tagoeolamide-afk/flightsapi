@@ -4,7 +4,7 @@ import type { Database } from '../db/database.js'
 import { routes } from '../db/schema.js'
 import { methodNotAllowed, notFound } from '../http/errors.js'
 import { paginate } from '../http/list.js'
-import { airportCode, countryCode, id, listQuery, parseId, parseQuery, wholeNumber } from '../http/validation.js'
+import { airportCode, countryCode, id, inOrder, listQuery, parseId, parseQuery, wholeNumber } from '../http/validation.js'
 import { destination, destinationSummary, origin, originSummary } from './airport-joins.js'
 import { listFlights } from './flights.js'
 
@@ -18,7 +18,7 @@ const query = listQuery(['distanceKm', 'durationMinutes', 'createdAt'], {
   destinationCountry: countryCode.optional(),
   minDistanceKm: wholeNumber().optional(),
   maxDistanceKm: wholeNumber().optional(),
-})
+}).refine(...inOrder('minDistanceKm', 'maxDistanceKm'))
 
 const selectRoutes = (db: Database) =>
   db.select({ ...getTableColumns(routes), origin: originSummary, destination: destinationSummary })

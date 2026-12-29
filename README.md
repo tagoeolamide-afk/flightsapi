@@ -164,7 +164,7 @@ Every list accepts `limit` (default 20, maximum 100), `offset` (default 0), `sor
 | Passengers | `firstName`, `lastName`, `nationality` | `lastName`, `firstName`, `dateOfBirth`, `createdAt` |
 | Bookings | `flightId`, `passengerId`, `status`, `cabinClass` | `createdAt`, `updatedAt`, `priceCents` |
 
-`origin` and `destination` take airport codes such as `LHR`, and `airline` takes an airline code such as `BA`.
+`origin` and `destination` take airport codes such as `LHR`, and `airline` takes an airline code such as `BA`. `departureFrom` and `departureTo` take a date or a UTC time, and a date on its own covers that whole day.
 
 A list returns `{ "data": [...], "meta": { "total", "limit", "offset", "hasMore" } }`, a single record returns `{ "data": {...} }`, and an error returns `{ "error": { "code", "message" } }`. A successful DELETE returns status 204 with no body.
 
