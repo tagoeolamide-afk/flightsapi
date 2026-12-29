@@ -16,22 +16,32 @@
   body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
   main { max-width: 860px; margin: 0 auto; padding: 32px 16px 48px; }
   h1 { margin: 0 0 20px; font-size: 28px; line-height: 1.2; }
-  form { display: grid; grid-template-columns: 1fr 1fr 1fr 1.4fr auto; gap: 12px; align-items: end; }
+  form { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; align-items: end; }
+  form > * { grid-column: span 2; }
+  form > .airport { grid-column: span 3; }
+  .airport { position: relative; display: grid; gap: 4px; min-width: 0; }
   label { display: grid; gap: 4px; font-size: 14px; color: var(--muted); min-width: 0; }
   input, select, button { font: inherit; height: 44px; width: 100%; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); }
-  .code { text-transform: uppercase; }
-  .code::placeholder { text-transform: none; }
+  .airport input { text-overflow: ellipsis; }
+  .airport ul { position: absolute; z-index: 1; top: calc(100% + 4px); left: 0; right: 0; max-height: 304px; overflow-y: auto; overscroll-behavior: contain; list-style: none; margin: 0; padding: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / .18); }
+  .airport li { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; padding: 8px; border-radius: 6px; overflow-wrap: anywhere; }
+  .airport [role=option] { cursor: pointer; }
+  .airport [role=option]:hover { background: var(--bg); }
+  .airport [aria-selected=true] { background: var(--accent); color: var(--on-accent); }
+  .airport [aria-selected=true]:hover { background: var(--accent); }
+  .airport [aria-selected=true] .detail { color: inherit; }
+  .airport .detail { grid-column: 1 / -1; }
   button { cursor: pointer; font-weight: 600; width: auto; padding: 0 20px; }
-  button[type=submit] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  button[type=submit] { width: 100%; background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
   button:disabled { opacity: .45; cursor: not-allowed; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   #status { margin: 24px 0 8px; min-height: 24px; color: var(--muted); }
   #status.error { color: var(--bad); }
-  ul { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
-  ul:empty { display: none; }
-  ul[aria-busy=true] { opacity: .5; }
-  li { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; padding: 14px 16px; }
-  li + li { border-top: 1px solid var(--line); }
+  #flights { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+  #flights:empty { display: none; }
+  #flights[aria-busy=true] { opacity: .5; }
+  #flights li { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; padding: 14px 16px; }
+  #flights li + li { border-top: 1px solid var(--line); }
   .route, .price { font-weight: 600; }
   .price, .seats { text-align: right; font-variant-numeric: tabular-nums; }
   .detail, .seats { font-size: 14px; color: var(--muted); }
@@ -40,8 +50,8 @@
   footer { margin-top: 32px; font-size: 14px; color: var(--muted); }
   footer a { color: var(--accent); overflow-wrap: anywhere; }
   @media (max-width: 680px) {
-    form { grid-template-columns: 1fr 1fr; }
-    button[type=submit] { grid-column: 1 / -1; width: 100%; }
+    form > * { grid-column: span 3; }
+    form > .airport, button[type=submit] { grid-column: 1 / -1; }
   }
 </style>
 </head>
@@ -50,8 +60,16 @@
   <h1>Upcoming flights</h1>
 
   <form id="filters">
-    <label>From <input class="code" name="origin" placeholder="e.g. LHR" maxlength="3" pattern="[A-Za-z]{3}" title="3-letter airport code, e.g. LHR" autocomplete="off"></label>
-    <label>To <input class="code" name="destination" placeholder="e.g. JFK" maxlength="3" pattern="[A-Za-z]{3}" title="3-letter airport code, e.g. LHR" autocomplete="off"></label>
+    <div class="airport">
+      <label for="origin">From</label>
+      <input id="origin" name="origin" placeholder="e.g. IAH or Houston" maxlength="60" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="origin-list" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <ul id="origin-list" role="listbox" aria-label="From airports" hidden></ul>
+    </div>
+    <div class="airport">
+      <label for="destination">To</label>
+      <input id="destination" name="destination" placeholder="e.g. JFK or New York" maxlength="60" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="destination-list" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <ul id="destination-list" role="listbox" aria-label="To airports" hidden></ul>
+    </div>
     <label>Max price ($) <input name="maxPrice" type="number" min="1" max="20000" step="1" inputmode="numeric" placeholder="Any"></label>
     <label>Sort by
       <select name="sort">
@@ -85,13 +103,163 @@ let filters = {}
 let offset = 0
 let pending
 
+// Every airport is loaded once, so the From and To lists can narrow instantly as you type.
+let airports = []
+let airportsState = 'loading'
+const countries = new Intl.DisplayNames('en', { type: 'region' })
+/** Lower case without accents, so "sao" finds "São Paulo". */
+const plain = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
+
+async function loadAirports() {
+  airportsState = 'loading'
+  try {
+    const found = []
+    for (let hasMore = true; hasMore;) {
+      const response = await fetch(`${API}/airports?sort=city&order=asc&limit=100&offset=${found.length}`)
+      const { data, meta, error } = await response.json()
+      if (error) throw new Error(error.message)
+      found.push(...data)
+      hasMore = meta.hasMore
+    }
+    airports = found.map(({ iataCode: code, city, name, country }) => {
+      const place = `${name}, ${countries.of(country)}`
+      return { code, city, place, label: `${city} (${code})`, text: plain(`${code} ${city} ${place}`) }
+    })
+    airportsState = 'ready'
+  } catch {
+    airportsState = 'failed'
+  }
+  pickers.forEach((picker) => picker.refresh())
+}
+
+/** Exact code first, then cities that start with the text, then any other match. */
+function findAirports(typed) {
+  const wanted = plain(typed)
+  const words = wanted.split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+  const rank = ({ code, city }) => code.toLowerCase() === wanted ? 0 : plain(city).startsWith(wanted) ? 1 : 2
+  return airports.filter(({ text }) => words.every((word) => text.includes(word))).sort((a, b) => rank(a) - rank(b))
+}
+
+/** A text box with a list of airports under it. */
+function airportPicker(id) {
+  const input = $(id)
+  const list = $(`${id}-list`)
+  let picked
+  let options = []
+  let active = -1
+
+  function setActive(index) {
+    options[active]?.setAttribute('aria-selected', 'false')
+    active = index
+    const option = options[active]
+    option?.setAttribute('aria-selected', 'true')
+    option?.scrollIntoView({ block: 'nearest' })
+    if (option) input.setAttribute('aria-activedescendant', option.id)
+    else input.removeAttribute('aria-activedescendant')
+  }
+
+  function close() {
+    list.hidden = true
+    input.setAttribute('aria-expanded', 'false')
+    setActive(-1)
+  }
+
+  function pick(airport) {
+    picked = airport
+    input.value = airport.label
+    close()
+  }
+
+  function open() {
+    // With an airport already chosen, show them all so it is easy to change.
+    const typed = picked ? '' : input.value.trim()
+    const matches = findAirports(typed)
+    options = matches.map((airport, index) => {
+      const option = document.createElement('li')
+      option.id = `${id}-${index}`
+      option.role = 'option'
+      option.setAttribute('aria-selected', 'false')
+      option.append(element('span', 'route', airport.city), element('span', 'route', airport.code), element('span', 'detail', airport.place))
+      option.addEventListener('click', () => pick(airport))
+      return option
+    })
+    const message = airportsState === 'loading' ? 'Loading airports…'
+      : airportsState === 'failed' ? 'Could not load the airport list. Type a 3-letter code, e.g. IAH.'
+      : `No airport matches “${typed}”. Try a city or country.`
+    list.replaceChildren(...(options.length ? options : [element('li', 'detail', message)]))
+    list.hidden = false
+    list.scrollTop = 0
+    input.setAttribute('aria-expanded', 'true')
+    active = -1
+    setActive(picked ? matches.indexOf(picked) : typed && options.length ? 0 : -1)
+  }
+
+  /** Accepts typed text that can only mean one airport. */
+  function settle() {
+    if (picked || !input.value.trim()) return
+    const matches = findAirports(input.value)
+    const exact = matches.find(({ code }) => code.toLowerCase() === plain(input.value))
+    if (exact || matches.length === 1) pick(exact ?? matches[0])
+  }
+
+  input.addEventListener('focus', () => {
+    if (airportsState === 'failed') loadAirports()
+    input.select()
+    open()
+  })
+  input.addEventListener('click', () => {
+    if (picked) input.select()
+    if (list.hidden) open()
+  })
+  input.addEventListener('input', () => { picked = undefined; open() })
+  input.addEventListener('blur', () => { settle(); close() })
+  input.addEventListener('keydown', (event) => {
+    if (event.isComposing) return
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      if (list.hidden) return open()
+      const step = event.key === 'ArrowDown' ? 1 : -1
+      if (options.length) setActive(active < 0 && step < 0 ? options.length - 1 : (active + step + options.length) % options.length)
+    } else if (event.key === 'Enter' && !list.hidden && active >= 0) {
+      event.preventDefault()
+      options[active].click()
+    } else if (event.key === 'Escape' && !list.hidden) {
+      event.preventDefault()
+      close()
+    }
+  })
+  // Keeps the text box focused while the list is clicked or scrolled.
+  list.addEventListener('mousedown', (event) => event.preventDefault())
+
+  return {
+    refresh: () => { if (!list.hidden) open() },
+    /** The chosen code, '' for any airport, or undefined if the text is not an airport yet. */
+    code() {
+      settle()
+      const typed = input.value.trim()
+      if (picked || !typed) return picked?.code ?? ''
+      // If the list could not load, a typed code still works.
+      return airportsState !== 'ready' && /^[a-z]{3}$/i.test(typed) ? typed : undefined
+    },
+    ask(fieldName) {
+      input.focus()
+      if (list.hidden) open()
+      showStatus(`Choose an airport from the ${fieldName} list, or clear the box to search them all.`, true)
+    },
+  }
+}
+
+const from = airportPicker('origin')
+const to = airportPicker('destination')
+const pickers = [from, to]
+
 function readFilters() {
   const form = new FormData($('filters'))
   const [sort, order] = form.get('sort').split(':')
   const maxPrice = form.get('maxPrice')
   return {
-    origin: form.get('origin').trim(),
-    destination: form.get('destination').trim(),
+    origin: from.code(),
+    destination: to.code(),
     maxPriceCents: maxPrice && String(Math.round(maxPrice * 100)),
     // Fixed when you search, so pages do not shift as flights depart.
     departureFrom: new Date().toISOString(),
@@ -169,7 +337,10 @@ async function goTo(newOffset) {
 
 $('filters').addEventListener('submit', (event) => {
   event.preventDefault()
-  filters = readFilters()
+  const chosen = readFilters()
+  if (chosen.origin === undefined) return from.ask('From')
+  if (chosen.destination === undefined) return to.ask('To')
+  filters = chosen
   offset = 0
   load()
 })
@@ -178,6 +349,7 @@ $('previous').addEventListener('click', () => goTo(Math.max(offset - PAGE_SIZE, 
 
 filters = readFilters()
 load()
+loadAirports()
 </script>
 </body>
 </html>
