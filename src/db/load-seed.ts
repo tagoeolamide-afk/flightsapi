@@ -1,9 +1,8 @@
 import { getTableColumns, sql } from 'drizzle-orm'
-import type { PgDatabase, PgQueryResultHKT, PgTable } from 'drizzle-orm/pg-core'
+import type { PgTable } from 'drizzle-orm/pg-core'
+import type { Database } from './database.js'
 import * as schema from './schema.js'
 import { buildSeedData } from './seed-data.js'
-
-export type Database = PgDatabase<PgQueryResultHKT, typeof schema>
 
 const BATCH_SIZE = 500
 

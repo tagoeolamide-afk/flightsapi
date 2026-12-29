@@ -2,7 +2,7 @@
 
 A public REST API serving realistic data for the international flights market: airlines, airports, routes, flights, passengers and bookings. All passengers are fictional.
 
-> **Status:** the database and seed data are ready. No endpoints are live yet.
+> **Status:** the endpoints work locally. They are not deployed yet.
 
 ## Resources and relationships
 
@@ -60,6 +60,7 @@ erDiagram
 | `destinationAirportId` | string | yes | References an airport, must differ from the origin. Each origin and destination pair is unique |
 | `distanceKm` | integer | yes | Straight-line distance over the Earth's surface |
 | `durationMinutes` | integer | yes | Typical flight time |
+| `origin`, `destination` | object | yes | Summary of each airport: `id`, `iataCode`, `city`, `country` |
 
 ### Flight
 
@@ -75,6 +76,8 @@ erDiagram
 | `priceCents` | integer | yes | Economy fare in US cents |
 | `seatsTotal` | integer | yes | |
 | `seatsAvailable` | integer | yes | Calculated as `seatsTotal` minus confirmed bookings, not stored |
+| `airline` | object | yes | Summary of the airline: `id`, `iataCode`, `name` |
+| `origin`, `destination` | object | yes | Summary of each airport on the route: `id`, `iataCode`, `city`, `country` |
 
 ### Passenger
 
@@ -118,7 +121,7 @@ They do not follow a sequence, so nobody can walk through the dataset by countin
 
 ### Formats
 
-- Datetimes are ISO 8601 in UTC, e.g. `2027-03-14T09:30:00Z`. Dates are `YYYY-MM-DD`.
+- Datetimes are ISO 8601 in UTC, e.g. `2027-03-14T09:30:00.000Z`. Dates are `YYYY-MM-DD`.
 - Money is a whole number of US cents, which avoids decimal rounding errors. `45000` means $450.00.
 
 ### Bookings
@@ -126,8 +129,44 @@ They do not follow a sequence, so nobody can walk through the dataset by countin
 - Only bookings can be created, changed or deleted through the API. Everything else is read-only.
 - A booking can only be made on a flight that has not departed, is not cancelled and has a free seat.
 - A passenger can hold only one confirmed booking per flight.
-- Only `cabinClass` and `status` can be changed. Changing the cabin recalculates the price.
+- Only `cabinClass` and `status` can be changed, and only before the flight departs. Changing the cabin recalculates the price.
 - Cancelling a booking frees its seat and is final. Deleting a booking removes the record entirely.
+
+## Endpoints
+
+All paths start with `/api/v1`.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/airlines`, `/airlines/:id` | List or read airlines |
+| GET | `/airlines/:id/flights` | Flights operated by an airline |
+| GET | `/airports`, `/airports/:id` | List or read airports |
+| GET | `/airports/:id/routes` | Routes leaving an airport |
+| GET | `/routes`, `/routes/:id` | List or read routes |
+| GET | `/routes/:id/flights` | Flights on a route |
+| GET | `/flights`, `/flights/:id` | List or read flights |
+| GET | `/flights/:id/bookings` | Bookings on a flight |
+| GET | `/passengers`, `/passengers/:id` | List or read passengers |
+| GET | `/passengers/:id/bookings` | Bookings made by a passenger |
+| GET | `/bookings`, `/bookings/:id` | List or read bookings |
+| POST | `/bookings` | Create a booking |
+| PATCH | `/bookings/:id` | Change the cabin, or cancel |
+| DELETE | `/bookings/:id` | Delete a booking |
+
+Every list accepts `limit` (default 20, maximum 100), `offset` (default 0), `sort` and `order` (`asc` or `desc`), plus these:
+
+| List | Filters | Sort fields (first is the default) |
+|---|---|---|
+| Airlines | `name`, `iataCode`, `country` | `name`, `iataCode`, `country`, `createdAt` |
+| Airports | `name`, `iataCode`, `city`, `country` | `name`, `iataCode`, `city`, `country`, `createdAt` |
+| Routes | `origin`, `destination`, `originAirportId`, `destinationAirportId`, `originCountry`, `destinationCountry`, `minDistanceKm`, `maxDistanceKm` | `distanceKm`, `durationMinutes`, `createdAt` |
+| Flights | `origin`, `destination`, `airline`, `airlineId`, `routeId`, `status`, `minPriceCents`, `maxPriceCents`, `departureFrom`, `departureTo` | `departureAt`, `arrivalAt`, `priceCents`, `createdAt` |
+| Passengers | `firstName`, `lastName`, `nationality` | `lastName`, `firstName`, `dateOfBirth`, `createdAt` |
+| Bookings | `flightId`, `passengerId`, `status`, `cabinClass` | `createdAt`, `updatedAt`, `priceCents` |
+
+`origin` and `destination` take airport codes such as `LHR`, and `airline` takes an airline code such as `BA`.
+
+A list returns `{ "data": [...], "meta": { "total", "limit", "offset", "hasMore" } }`, a single record returns `{ "data": {...} }`, and an error returns `{ "error": { "code", "message" } }`. A successful DELETE returns status 204 with no body.
 
 ## Sample data
 
@@ -153,11 +192,12 @@ npm install
 cp .env.example .env    # then set DATABASE_URL
 npm run db:migrate      # creates the tables
 npm run db:seed         # loads the sample data
+npm run dev             # starts the API at http://localhost:3000/api/v1
 ```
 
 Seeding is safe to repeat. It updates the sample records instead of adding copies, moves flight dates forward to match the current date, and leaves bookings made through the API alone.
 
-`npm test` checks the sample data against a temporary in-memory database, so it needs no setup.
+`npm test` checks the sample data and the endpoints against a temporary in-memory database, so it needs no setup.
 
 ### Data licence
 
