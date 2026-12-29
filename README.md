@@ -923,6 +923,8 @@ Seeding is safe to repeat. It updates the sample records instead of adding copie
 
 `npm test` runs the tests, including every example in this file, against a temporary in-memory database. It needs no setup.
 
+The API prints one line per request, such as `GET /api/v1/flights 200 45ms`. Query strings and IP addresses are left out because they can identify a person. On Vercel, run `vercel logs` to see the same lines.
+
 Page sizes, the rate limit and the maximum body size are set in [src/config.ts](src/config.ts).
 
 ### Deploy

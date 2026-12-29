@@ -22,9 +22,9 @@ export async function seededDatabase() {
 }
 
 /** The API running on a free port, backed by its own seeded database. */
-export async function startApi(limits = { maxRequests: 1_000_000, windowSeconds: 60, cleanupChance: 0 }) {
+export async function startApi(limits = { maxRequests: 1_000_000, windowSeconds: 60, cleanupChance: 0 }, log: (line: string) => void = () => {}) {
   const database = await seededDatabase()
-  const server = createApp(database.db, limits).listen(0)
+  const server = createApp(database.db, limits, log).listen(0)
   // Loading another test file's database can freeze the process for longer than the usual 5 second
   // idle timeout, which would close a connection just as a test reuses it.
   server.keepAliveTimeout = 0

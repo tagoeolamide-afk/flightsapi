@@ -43,7 +43,7 @@ test('failed requests count, and a faked address does not help', async () => {
 
 test('two copies of the API share the same count', async () => {
   await reset()
-  const second = createApp(api.db, limits).listen(0)
+  const second = createApp(api.db, limits, () => {}).listen(0)
   await once(second, 'listening')
   const other = `http://127.0.0.1:${(second.address() as AddressInfo).port}/api/v1/airlines?limit=1`
   for (let i = 0; i < 3; i++) await api.get('/airlines?limit=1')
@@ -57,7 +57,7 @@ test('two copies of the API share the same count', async () => {
 test('expired counters are cleared out, and current ones kept', async () => {
   await reset()
   await api.client.query(`INSERT INTO rate_limits VALUES ('198.51.100.1', now() - interval '1 hour', 3), ('198.51.100.2', now(), 3)`)
-  const tidy = createApp(api.db, { ...limits, cleanupChance: 1 }).listen(0)
+  const tidy = createApp(api.db, { ...limits, cleanupChance: 1 }, () => {}).listen(0)
   await once(tidy, 'listening')
   await fetch(`http://127.0.0.1:${(tidy.address() as AddressInfo).port}/api/v1/airlines?limit=1`)
   tidy.closeAllConnections()
