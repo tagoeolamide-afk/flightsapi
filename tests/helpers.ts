@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
 import { PGlite } from '@electric-sql/pglite'
 import { drizzle } from 'drizzle-orm/pglite'
-import { createApp } from '../src/app.js'
+import { createApp } from '../src/create-app.js'
 import * as schema from '../src/db/schema.js'
 
 // Written by build-snapshot.ts, which `npm test` runs first.

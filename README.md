@@ -2,6 +2,8 @@
 
 A public REST API serving realistic data for the international flights market: airlines, airports, routes, flights, passengers and bookings. No account or API key is needed. All passengers are fictional.
 
+**Base URL:** `https://flights-api-vert.vercel.app/api/v1`
+
 - [Quick start](#quick-start)
 - [How the data fits together](#how-the-data-fits-together)
 - [Conventions](#conventions): [responses](#responses), [errors](#errors), [paging, filtering and sorting](#paging-filtering-and-sorting), [rate limit](#rate-limit), [formats](#formats)
@@ -15,10 +17,8 @@ A public REST API serving realistic data for the international flights market: a
 Set the base URL once. Every example below uses it.
 
 ```bash
-export API="http://localhost:3000/api/v1"
+export API="https://flights-api-vert.vercel.app/api/v1"
 ```
-
-> The API is not deployed yet, so this address only works after you [run it yourself](#run-it-yourself).
 
 Then find flights from London Heathrow for $200 or less, cheapest first:
 
@@ -26,7 +26,7 @@ Then find flights from London Heathrow for $200 or less, cheapest first:
 curl "$API/flights?origin=LHR&maxPriceCents=20000&sort=priceCents"
 ```
 
-The examples are written for macOS, Linux and Git Bash. Windows PowerShell handles quotes differently, so use Git Bash there. Sample records keep the same identifiers when the data is refreshed, so the identifiers below work as written. Dates in your responses may differ.
+The examples are written for macOS, Linux and Git Bash. Windows PowerShell handles quotes differently, so use Git Bash there. Sample records keep the same identifiers when the data is refreshed, so the identifiers below work as written. Dates in your responses may differ. The first request after a quiet spell can take a few seconds while the database wakes up.
 
 ## How the data fits together
 
@@ -922,6 +922,16 @@ Seeding is safe to repeat. It updates the sample records instead of adding copie
 `npm test` runs the tests, including every example in this file, against a temporary in-memory database. It needs no setup.
 
 Page sizes, the rate limit and the maximum body size are set in [src/config.ts](src/config.ts).
+
+### Deploy
+
+The API runs on Vercel, with its database on Neon. To deploy your own copy, link the folder to a Vercel project, add `DATABASE_URL` as a production environment variable, run the migrate and seed commands against that database, then run:
+
+```bash
+vercel deploy --prod
+```
+
+The region in [vercel.json](vercel.json) should be the one closest to your database.
 
 ## Sample data and licence
 
