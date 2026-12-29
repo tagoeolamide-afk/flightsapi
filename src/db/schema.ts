@@ -91,3 +91,10 @@ export const bookings = pgTable('bookings', {
   // A passenger can hold only one confirmed booking per flight.
   uniqueIndex('bookings_one_confirmed_per_flight').on(t.passengerId, t.flightId).where(sql`${t.status} = 'confirmed'`),
 ])
+
+// Not an API resource: counts recent requests from each caller. Rows are short-lived.
+export const rateLimits = pgTable('rate_limits', {
+  caller: text('caller').primaryKey(),
+  windowStart: datetime('window_start').notNull(),
+  requests: integer('requests').notNull(),
+})

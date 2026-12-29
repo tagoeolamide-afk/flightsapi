@@ -168,6 +168,20 @@ Every list accepts `limit` (default 20, maximum 100), `offset` (default 0), `sor
 
 A list returns `{ "data": [...], "meta": { "total", "limit", "offset", "hasMore" } }`, a single record returns `{ "data": {...} }`, and an error returns `{ "error": { "code", "message" } }`. A successful DELETE returns status 204 with no body.
 
+### Rate limit
+
+Each IP address can make 100 requests per minute. The minute starts with your first request. Every response includes:
+
+| Header | Meaning |
+|---|---|
+| `RateLimit-Limit` | Requests allowed per minute |
+| `RateLimit-Remaining` | Requests you have left |
+| `RateLimit-Reset` | Seconds until the count starts again |
+
+Going over the limit returns status 429 with the code `RATE_LIMITED`. The `Retry-After` header gives the number of seconds to wait.
+
+The numbers are set in [src/config.ts](src/config.ts). IPv6 addresses are counted per /64 block.
+
 ## Sample data
 
 | Resource | Records | Source |
