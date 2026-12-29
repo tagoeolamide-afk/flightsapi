@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Upcoming flights</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23134e4a'/><path d='M7 19l18-8-6 14-3-5z' fill='white'/></svg>">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#f6f7f6, #111615); --card: light-dark(#fff, #1a211f); --text: light-dark(#17201e, #e8edeb);
+    --muted: light-dark(#56635f, #9fada8); --line: light-dark(#dde3e0, #2c3633); --accent: light-dark(#115e59, #5eead4);
+    --on-accent: light-dark(#fff, #0b2b28); --bad: light-dark(#a4262c, #ff9c9c);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 16px 48px; }
+  h1 { margin: 0 0 20px; font-size: 28px; line-height: 1.2; }
+  form { display: grid; grid-template-columns: 1fr 1fr 1fr 1.4fr auto; gap: 12px; align-items: end; }
+  label { display: grid; gap: 4px; font-size: 14px; color: var(--muted); min-width: 0; }
+  input, select, button { font: inherit; height: 44px; width: 100%; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); }
+  .code { text-transform: uppercase; }
+  .code::placeholder { text-transform: none; }
+  button { cursor: pointer; font-weight: 600; width: auto; padding: 0 20px; }
+  button[type=submit] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #status { margin: 24px 0 8px; min-height: 24px; color: var(--muted); }
+  #status.error { color: var(--bad); }
+  ul { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+  ul:empty { display: none; }
+  ul[aria-busy=true] { opacity: .5; }
+  li { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; padding: 14px 16px; }
+  li + li { border-top: 1px solid var(--line); }
+  .route, .price { font-weight: 600; }
+  .price, .seats { text-align: right; font-variant-numeric: tabular-nums; }
+  .detail, .seats { font-size: 14px; color: var(--muted); }
+  .warn { color: var(--bad); }
+  nav { display: flex; justify-content: space-between; margin-top: 16px; }
+  footer { margin-top: 32px; font-size: 14px; color: var(--muted); }
+  footer a { color: var(--accent); overflow-wrap: anywhere; }
+  @media (max-width: 680px) {
+    form { grid-template-columns: 1fr 1fr; }
+    button[type=submit] { grid-column: 1 / -1; width: 100%; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Upcoming flights</h1>
+
+  <form id="filters">
+    <label>From <input class="code" name="origin" placeholder="e.g. LHR" maxlength="3" pattern="[A-Za-z]{3}" title="3-letter airport code, e.g. LHR" autocomplete="off"></label>
+    <label>To <input class="code" name="destination" placeholder="e.g. JFK" maxlength="3" pattern="[A-Za-z]{3}" title="3-letter airport code, e.g. LHR" autocomplete="off"></label>
+    <label>Max price ($) <input name="maxPrice" type="number" min="1" max="20000" step="1" inputmode="numeric" placeholder="Any"></label>
+    <label>Sort by
+      <select name="sort">
+        <option value="departureAt:asc">Soonest first</option>
+        <option value="priceCents:asc">Cheapest first</option>
+        <option value="priceCents:desc">Most expensive first</option>
+      </select>
+    </label>
+    <button type="submit">Search</button>
+  </form>
+
+  <p id="status" role="status"></p>
+  <ul id="flights" aria-label="Flights"></ul>
+  <nav aria-label="Pages">
+    <button type="button" id="previous" disabled>Previous page</button>
+    <button type="button" id="next" disabled>Next page</button>
+  </nav>
+
+  <footer>Sample data, not real flights. Loaded from <a id="request" target="_blank" rel="noopener"></a></footer>
+</main>
+
+<script type="module">
+const API = 'https://flights-api-vert.vercel.app/api/v1'
+const PAGE_SIZE = 20
+const $ = (id) => document.getElementById(id)
+
+const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })
+const time = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })
+
+let filters = {}
+let offset = 0
+let pending
+
+function readFilters() {
+  const form = new FormData($('filters'))
+  const [sort, order] = form.get('sort').split(':')
+  const maxPrice = form.get('maxPrice')
+  return {
+    origin: form.get('origin').trim(),
+    destination: form.get('destination').trim(),
+    maxPriceCents: maxPrice && String(Math.round(maxPrice * 100)),
+    // Fixed when you search, so pages do not shift as flights depart.
+    departureFrom: new Date().toISOString(),
+    sort,
+    order,
+  }
+}
+
+function element(tag, className, text) {
+  const node = document.createElement(tag)
+  node.className = className
+  node.textContent = text
+  return node
+}
+
+function flightRow(flight) {
+  const row = document.createElement('li')
+  const { origin, destination, airline, seatsAvailable: seats } = flight
+  const cancelled = flight.status === 'cancelled'
+  row.append(
+    element('span', 'route', `${origin.city} (${origin.iataCode}) to ${destination.city} (${destination.iataCode})`),
+    element('span', 'price', money.format(flight.priceCents / 100)),
+    element('span', 'detail', `${time.format(new Date(flight.departureAt))} UTC, ${airline.name} ${flight.flightNumber}`),
+    element('span', cancelled || !seats ? 'seats warn' : 'seats',
+      cancelled ? 'Cancelled' : seats ? `${seats} ${seats === 1 ? 'seat' : 'seats'} left` : 'Sold out'),
+  )
+  return row
+}
+
+function showStatus(text, isError = false) {
+  $('status').textContent = text
+  $('status').className = isError ? 'error' : ''
+}
+
+/** Loads one page. Returns true if it is now on screen. */
+async function load() {
+  // A newer search replaces one still in progress.
+  pending?.abort()
+  const request = pending = new AbortController()
+
+  const query = new URLSearchParams(Object.entries({ ...filters, limit: PAGE_SIZE, offset }).filter(([, value]) => value !== ''))
+  const url = `${API}/flights?${query}`
+  $('request').href = $('request').textContent = url
+  $('previous').disabled = $('next').disabled = true
+  $('flights').setAttribute('aria-busy', 'true')
+  showStatus('Loading flights…')
+
+  try {
+    const response = await fetch(url, { signal: request.signal })
+    const { data, meta, error } = await response.json()
+    if (error) throw new Error(error.message)
+
+    $('flights').replaceChildren(...data.map(flightRow))
+    showStatus(data.length
+      ? `Showing ${meta.offset + 1} to ${meta.offset + data.length} of ${meta.total.toLocaleString('en-US')} flights`
+      : 'No upcoming flights match. Try another airport or a higher price.')
+    $('previous').disabled = meta.offset === 0
+    $('next').disabled = !meta.hasMore
+    return true
+  } catch (error) {
+    if (request.signal.aborted) return false
+    $('flights').replaceChildren()
+    const unreachable = error instanceof TypeError || error instanceof SyntaxError
+    showStatus(unreachable ? 'Could not reach the flights API. Check your connection and search again.' : error.message, true)
+    return false
+  } finally {
+    if (request === pending) $('flights').removeAttribute('aria-busy')
+  }
+}
+
+async function goTo(newOffset) {
+  offset = newOffset
+  if (await load()) $('status').scrollIntoView({ block: 'nearest' })
+}
+
+$('filters').addEventListener('submit', (event) => {
+  event.preventDefault()
+  filters = readFilters()
+  offset = 0
+  load()
+})
+$('next').addEventListener('click', () => goTo(offset + PAGE_SIZE))
+$('previous').addEventListener('click', () => goTo(Math.max(offset - PAGE_SIZE, 0)))
+
+filters = readFilters()
+load()
+</script>
+</body>
+</html>

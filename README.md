@@ -4,6 +4,8 @@ A public REST API serving realistic data for the international flights market: a
 
 **Base URL:** `https://flights-api-vert.vercel.app/api/v1`
 
+**Example app:** [flights-consumer.vercel.app](https://flights-consumer.vercel.app) is a one-page site that uses this API ([source](consumer/index.html)).
+
 - [Quick start](#quick-start)
 - [How the data fits together](#how-the-data-fits-together)
 - [Conventions](#conventions): [responses](#responses), [errors](#errors), [paging, filtering and sorting](#paging-filtering-and-sorting), [rate limit](#rate-limit), [formats](#formats)
@@ -930,6 +932,8 @@ The API runs on Vercel, with its database on Neon. To deploy your own copy, link
 ```bash
 vercel deploy --prod
 ```
+
+The example app is a separate Vercel project. Deploy it by running the same command inside the `consumer` folder.
 
 The region in [vercel.json](vercel.json) should be the one closest to your database.
 
