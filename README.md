@@ -935,7 +935,9 @@ The API runs on Vercel, with its database on Neon. To deploy your own copy, link
 vercel deploy --prod
 ```
 
-The example app is a separate Vercel project. Deploy it by running the same command inside the `consumer` folder.
+The example app is a separate Vercel project whose root directory is set to `consumer`.
+
+Both projects are connected to this GitHub repository, so a push to `main` updates the live API and the example app. Database changes are not automatic: run `npm run db:migrate` before pushing code that needs them.
 
 The region in [vercel.json](vercel.json) should be the one closest to your database.
 
